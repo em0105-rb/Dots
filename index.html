@@ -83,6 +83,11 @@ li.done span{text-decoration:line-through;color:var(--mute)}
 .add button{border:1px solid var(--line);border-radius:10px;padding:0 14px;font-weight:600}
 .tag{font-size:12px;color:var(--mute);display:block}
 .ph{font-weight:700;font-size:15px;margin:20px 0 2px;padding:4px 0;text-align:left;display:block;width:100%}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--gym)}
+.sb{border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-weight:600}
+.tabs button{padding:8px 2px;font-size:13px}.mo button{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 0;font-weight:700}.mo{display:flex;gap:6px;margin:6px 0}
+.bars{display:flex;gap:6px;align-items:flex-end;height:70px}.bars div{flex:1;background:var(--gym);border-radius:4px 4px 0 0;min-height:2px;position:relative}
 </style>
 </head>
 <body>
@@ -105,7 +110,7 @@ function authCall(p,b){return fetch(SB+"/auth/v1/"+p,{method:"POST",headers:aH()
 function saveAuth(j){AU={at:j.access_token,rt:j.refresh_token,exp:Date.now()+((j.expires_in||3600)*1000)-60000,uid:(j.user&&j.user.id)||(AU&&AU.uid),em:(j.user&&j.user.email)||(AU&&AU.em)};try{localStorage.setItem("dots-auth",JSON.stringify(AU))}catch(e){}}
 function tok(){if(Date.now()<AU.exp)return Promise.resolve(AU.at);return authCall("token?grant_type=refresh_token",{refresh_token:AU.rt}).then(function(j){saveAuth(j);return AU.at})}
 function hasData(o){return !!(Object.keys(o.gym||{}).length||Object.keys(o.custom||{}).length||Object.keys(o.days||{}).length||(o.name&&o.name!=="Custom habit"))}
-function mergeAll(a,b){return {name:(b.name&&b.name!=="Custom habit")?b.name:(a.name||"Custom habit"),gym:Object.assign({},b.gym,a.gym),custom:Object.assign({},b.custom,a.custom),days:Object.assign({},a.days,b.days)}}
+function mergeAll(a,b){return Object.assign({},b,a,{name:(b.name&&b.name!=="Custom habit")?b.name:(a.name||"Custom habit"),gym:Object.assign({},b.gym,a.gym),custom:Object.assign({},b.custom,a.custom),days:Object.assign({},a.days,b.days)})}
 function sync(){
   if(!AU||busy||!navigator.onLine)return Promise.resolve();
   busy=true;var t,changed=false;
@@ -135,13 +140,13 @@ function dim(y,m){return new Date(y,m+1,0).getDate()}
 function lead(y,m){return (new Date(y,m,1).getDay()+6)%7}
 function count(o,y,m){var c=0,n=dim(y,m);for(var d=1;d<=n;d++)if(o[key(y,m,d)])c++;return c}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function N(d){d.note=d.note||"";d.rem=d.rem||[];d.todo=d.todo||[];d.goal=d.goal||[];return d}
+function N(d){d.wo=d.wo||[];d.note=d.note||"";d.rem=d.rem||[];d.todo=d.todo||[];d.goal=d.goal||[];return d}
 function D(k,mk){var d=S.days[k];if(!d){if(!mk)return N({});d=S.days[k]={}}return N(d)}
 function has(k){var d=S.days[k];if(!d)return false;N(d);return !!(d.note||d.rem.length||d.todo.length||d.goal.length)}
 function hasGoal(k){var d=S.days[k];return !!(d&&N(d).goal.length)}
 function kn(k){var a=k.split("-");return a[0]*10000+a[1]*100+ +a[2]}
 function nice(k){var a=k.split("-");return new Date(a[0],a[1]-1,a[2]).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"})}
-function tabs(){return '<div class="tabs">'+[["month","Month"],["year","Year"],["plan","Plan"]].map(function(t){return '<button data-v="'+t[0]+'"'+(view===t[0]?' class="on"':'')+'>'+t[1]+'</button>'}).join("")+'</div>'}
+function tabs(){var o=S.opt||{},L=[["month","Month"],["year","Year"],["plan","Plan"],["stats","Stats"]];if(o.money)L.push(["money","Money"]);if(o.study)L.push(["study","Study"]);return '<div class="tabs">'+L.map(function(t){return '<button data-v="'+t[0]+'"'+(view===t[0]?' class="on"':'')+'>'+t[1]+'</button>'}).join("")+'</div>'}
 function nav(l){return '<div class="nav"><button data-a="prev" aria-label="Previous '+l+'">‹</button><button data-a="next" aria-label="Next '+l+'">›</button></div>'}
 
 function list(k,l,title,ph,time,hint){
@@ -155,13 +160,73 @@ function list(k,l,title,ph,time,hint){
   return h;
 }
 
+function fk(d){return key(d.getFullYear(),d.getMonth(),d.getDate())}
+function wkCount(o){var d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)-7*o);var c=0;for(var i=0;i<7;i++){if(S.gym[fk(d)])c++;d.setDate(d.getDate()+1)}return c}
+function nudge(){var d=new Date(),ks=[];for(var i=0;i<3;i++){ks.push(fk(d));d.setDate(d.getDate()-1)}return Object.keys(S.gym).length>0&&!ks.some(function(k){return S.gym[k]})}
+function cu(){return esc(S.cur||"£")}
+function mk0(){return tk.split("-").slice(0,2).join("-")}
+function inM(d){return d.split("-").slice(0,2).join("-")===mk0()}
+function avg(a){return a.length?(a.reduce(function(x,y){return x+y},0)/a.length).toFixed(1):"–"}
+function statsH(){
+  var tg=S.tgt||4,c=wkCount(0),p=Math.min(1,c/tg),met=[],i;
+  for(i=0;i<104;i++)met.push(wkCount(i)>=tg);
+  var cur=0,best=0,run=0,st=met[0]?0:1;while(met[st]){cur++;st++}
+  met.forEach(function(m){if(m){run++;best=Math.max(best,run)}else run=0});
+  var n=new Date(),tm=count(S.gym,n.getFullYear(),n.getMonth()),pm=n.getMonth()?count(S.gym,n.getFullYear(),n.getMonth()-1):count(S.gym,n.getFullYear()-1,11);
+  var h='<header><h1>Stats</h1></header>'+tabs();
+  h+='<div class="card" style="text-align:center"><svg width="110" height="110" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="10"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--gym)" stroke-width="10" stroke-linecap="round" stroke-dasharray="'+(p*251.3)+' 251.3" transform="rotate(-90 50 50)"/><text x="50" y="57" text-anchor="middle" font-size="22" font-weight="700" fill="var(--ink)">'+c+'/'+tg+'</text></svg><div>Gym sessions this week</div><div class="add" style="justify-content:center"><button class="sb" data-a="tg" data-n="-1">−</button><span style="align-self:center">Target '+tg+' a week</span><button class="sb" data-a="tg" data-n="1">+</button></div></div>';
+  h+='<div class="card"><b>Streak</b> '+cur+' week'+(cur===1?'':'s')+' on target · <b>Best</b> '+best+'<br><b>This month</b> '+tm+' gym days vs '+pm+' last month</div>';
+  h+='<div class="card"><b>Last 8 weeks</b><div class="bars">';
+  for(i=7;i>=0;i--){var v=wkCount(i);h+='<div title="'+v+'" style="height:'+Math.max(3,v/7*100)+'%;opacity:'+(v>=tg?1:.5)+'"></div>'}
+  h+='</div></div>';
+  var ws=Object.keys(S.days).filter(function(k){return parseFloat(S.days[k].wt)>0}).sort(function(a,b){return kn(a)-kn(b)}).slice(-30);
+  h+='<div class="card"><b>Bodyweight</b> (enter on a day screen)';
+  if(ws.length>1){var vs=ws.map(function(k){return parseFloat(S.days[k].wt)}),lo=Math.min.apply(0,vs),hi=Math.max.apply(0,vs),sp=hi-lo||1;
+    h+='<svg viewBox="0 0 300 80" width="100%"><polyline fill="none" stroke="var(--gym)" stroke-width="2" points="'+vs.map(function(v,j){return (j/(vs.length-1)*290+5)+','+(70-(v-lo)/sp*60)}).join(" ")+'"/></svg><div class="hint">'+vs[0]+' → '+vs[vs.length-1]+' (low '+lo+', high '+hi+')</div>'}
+  else h+='<div class="hint">Add weight on two or more days to see the line.</div>';
+  h+='</div>';
+  var cl=["","#d9534f","#e0782a","#d8c24a","#7fbf5b","#1f9d6b"];
+  h+='<div class="card"><b>Year in pixels '+n.getFullYear()+'</b> <span class="hint">colour = mood, dim green = gym only</span>';
+  for(var m=0;m<12;m++){h+='<div style="display:flex;gap:2px;margin-top:2px">';for(var d=1;d<=31;d++){if(d>dim(n.getFullYear(),m)){h+='<i style="flex:1"></i>';continue}var k=key(n.getFullYear(),m,d),dd=S.days[k],mo=dd&&dd.mood;h+='<i style="flex:1;aspect-ratio:1;border-radius:2px;background:'+(mo?cl[mo]:S.gym[k]?'var(--gym);opacity:.4':'var(--off)')+'"></i>'}h+='</div>'}
+  h+='</div>';
+  var ms=[],sl=[];Object.keys(S.days).forEach(function(k){if(inM(k)){var d=S.days[k];if(d.mood)ms.push(d.mood);if(parseFloat(d.sl)>0)sl.push(parseFloat(d.sl))}});
+  var sm=(S.st||[]).filter(function(x){return inM(x.d)}).reduce(function(a,x){return a+x.m},0),net=(S.led||[]).filter(function(x){return inM(x.d)}).reduce(function(a,x){return a+x.a*x.t},0);
+  h+='<div class="card"><b>Recap: this month</b><br>Gym '+tm+' · '+esc(S.name)+' '+count(S.custom,n.getFullYear(),n.getMonth())+' · avg mood '+avg(ms)+' · avg sleep '+avg(sl)+'h<br>Study '+Math.round(sm/6)/10+'h'+((S.opt||{}).money?' · net '+cu()+net.toFixed(2):'')+'<br>Gym days this year: '+Object.keys(S.gym).filter(function(k){return k.split("-")[0]==n.getFullYear()}).length+'</div>';
+  var o=S.opt||{};
+  h+='<h2>Optional tabs</h2><div class="mo"><button data-a="opt" data-o="money" style="'+(o.money?'border-color:var(--gym)':'')+'">Money '+(o.money?'on':'off')+'</button><button data-a="opt" data-o="study" style="'+(o.study?'border-color:var(--gym)':'')+'">Study '+(o.study?'on':'off')+'</button></div>';
+  return h}
+function row(txt,a,i){return '<li><span>'+txt+'</span><button class="x" data-a="'+a+'" data-i="'+i+'" aria-label="Delete">×</button></li>'}
+function moneyH(){
+  var h='<header><h1>Money</h1></header>'+tabs()+'<div class="add"><input id="cur" value="'+cu()+'" maxlength="3" style="max-width:64px" aria-label="Currency symbol"><span class="hint" style="align-self:center">currency symbol</span></div><h2>Savings goals</h2>';
+  (S.sav||[]).forEach(function(g,i){var p=Math.min(100,g.a/g.g*100);h+='<div class="card"><b>'+esc(g.n)+'</b> <button class="x" data-a="sdel" data-i="'+i+'" style="float:right">×</button><div class="bar"><i style="width:'+p+'%"></i></div>'+cu()+g.a.toFixed(2)+' of '+cu()+g.g+' ('+Math.round(p)+'%)<div class="add"><input id="sa-'+i+'" type="number" inputmode="decimal" placeholder="Add amount"><button data-a="sadd" data-i="'+i+'">Add</button></div></div>'});
+  h+='<div class="add"><input id="sn" placeholder="New goal name" maxlength="40"><input id="sg" type="number" inputmode="decimal" placeholder="Target" style="max-width:90px"><button data-a="sgoal">Add</button></div>';
+  var L=S.led||[],inn=0,out=0;L.forEach(function(x){if(inM(x.d)){if(x.t>0)inn+=x.a;else out+=x.a}});
+  h+='<h2>In and out this month</h2><div class="card">In '+cu()+inn.toFixed(2)+' · Out '+cu()+out.toFixed(2)+' · Net '+cu()+(inn-out).toFixed(2)+'</div><div class="add"><input id="la" type="number" inputmode="decimal" placeholder="Amount"><input id="ln" placeholder="Note" maxlength="40"></div><div class="add"><button class="sb" data-a="lin">Money in</button><button class="sb" data-a="lout">Money out</button></div><ul>';
+  L.map(function(x,i){return [x,i]}).filter(function(p){return inM(p[0].d)}).reverse().slice(0,15).forEach(function(p){h+=row((p[0].t>0?'+':'−')+cu()+p[0].a.toFixed(2)+' '+esc(p[0].n||''),'ldel',p[1])});
+  return h+'</ul>'}
+function studyH(){
+  var h='<header><h1>Study</h1></header>'+tabs()+'<h2>Time log</h2>',L=S.st||[],wk0=new Date();wk0.setDate(wk0.getDate()-((wk0.getDay()+6)%7));var w0=kn(fk(wk0)),tw=0,tmn=0;
+  L.forEach(function(x){if(kn(x.d)>=w0)tw+=x.m;if(inM(x.d))tmn+=x.m});
+  h+='<div class="card">This week '+Math.round(tw/6)/10+'h · This month '+Math.round(tmn/6)/10+'h</div><div class="add"><input id="sm" type="number" inputmode="numeric" placeholder="Minutes"><input id="sn2" placeholder="Subject" maxlength="40"><button data-a="smin">Log</button></div><ul>';
+  L.map(function(x,i){return [x,i]}).slice(-8).reverse().forEach(function(p){h+=row(esc(nice(p[0].d))+' · '+p[0].m+' min '+esc(p[0].n||''),'stdel',p[1])});
+  h+='</ul><h2>Deadlines</h2><ul>';
+  var t0=new Date();t0.setHours(0,0,0,0);
+  (S.dl||[]).map(function(x,i){return [x,i]}).sort(function(a,b){return a[0].d<b[0].d?-1:1}).forEach(function(p){var dl=Math.round((new Date(p[0].d+"T00:00")-t0)/864e5);h+=row('<b>'+esc(p[0].n)+'</b> <span class="tag">'+(dl<0?Math.abs(dl)+' days ago':dl===0?'today':dl+' days left')+' · '+esc(p[0].d)+'</span>','dldel',p[1])});
+  return h+'</ul><div class="add"><input id="dn2" placeholder="Essay, exam…" maxlength="40"><input id="dd" type="date"><button data-a="dladd">Add</button></div>'}
+function icsDt(k,t){var a=k.split("-"),p=function(x){return (x<10?"0":"")+x};return a[0]+p(a[1])+p(a[2])+(t?"T"+t.replace(":","")+"00":"")}
+function exportIcs(){var L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Dots//EN"];
+  Object.keys(S.days).forEach(function(k){var d=N(S.days[k]);[["rem",d.rem],["todo",d.todo],["goal",d.goal]].forEach(function(g){g[1].forEach(function(r,i){if(r.done)return;var tm=g[0]==="rem"&&r.time;L.push("BEGIN:VEVENT","UID:"+k+g[0]+i+"@dots","DTSTAMP:20260101T000000Z",tm?"DTSTART:"+icsDt(k,r.time):"DTSTART;VALUE=DATE:"+icsDt(k),"SUMMARY:"+(g[0]==="goal"?"Goal: ":g[0]==="todo"?"To-do: ":"")+r.t.replace(/[,;\n]/g," "));if(tm)L.push("BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Reminder","TRIGGER:PT0M","END:VALARM");L.push("END:VEVENT")})})});
+  L.push("END:VCALENDAR");var u=document.createElement("a");u.href=URL.createObjectURL(new Blob([L.join("\r\n")],{type:"text/calendar"}));u.download="dots.ics";u.click()}
+function num(id){return parseFloat(document.getElementById(id).value)||0}
+function tv(id){return document.getElementById(id).value.trim()}
+
 function render(){
   var h="";
   if(view==="month"){
     h+='<header><h1>'+MON[M]+' '+Y+'</h1>'+nav("month")+'</header>'+tabs();
     h+='<div class="legend"><span class="k"><i style="background:var(--gym)"></i>Gym <b>'+count(S.gym,Y,M)+'</b></span>';
     h+='<span class="k"><i style="background:var(--cus)"></i><input id="nm" value="'+esc(S.name)+'" aria-label="Name of your second dot" maxlength="24"> <b>'+count(S.custom,Y,M)+'</b></span></div>';
-    h+='<div class="grid">';
+    if(nudge())h+='<p class="hint" style="margin:-6px 0 10px">No gym for a few days. Never miss twice.</p>';h+='<div class="grid">';
     "MTWTFSS".split("").forEach(function(w){h+='<div class="wd">'+w+'</div>'});
     for(var i=0;i<lead(Y,M);i++)h+='<div></div>';
     for(var d=1;d<=dim(Y,M);d++){
@@ -203,12 +268,17 @@ function render(){
     }
     h+=sec("Overdue",over)+sec("Coming up",up);
     if(!over.length&&!up.length)h+='<p class="hint">Nothing planned yet. Open a date from Month to add reminders, to-dos or goals.</p>';
-    h+='<p class="hint">Reminders show here. They don’t send phone alerts.</p>';
+    h+='<p class="hint">Reminders show here. They don’t send phone alerts.</p><button class="bk" data-a="ics">Export reminders to Calendar</button>';
+  }else if(view==="stats"){h+=statsH()
+  }else if(view==="money"){h+=moneyH()
+  }else if(view==="study"){h+=studyH()
   }else{
     var k3=key(Y,M,Dd),d3=D(k3);
     var title=new Date(Y,M,Dd).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
     h+='<header><button class="back" data-a="back">‹ Back</button></header><h1 class="dh">'+title+'</h1>';
     h+='<div class="tg"><button class="tgl g'+(S.gym[k3]?' on':'')+'" data-t="gym" data-k="'+k3+'"><i></i>Gym</button><button class="tgl c'+(S.custom[k3]?' on':'')+'" data-t="custom" data-k="'+k3+'"><i></i>'+esc(S.name)+'</button></div>';
+    h+='<h2>Mood, weight, sleep</h2><div class="mo">'+[1,2,3,4,5].map(function(m){return '<button data-mood="'+m+'" data-k="'+k3+'"'+(d3.mood===m?' style="border-color:var(--gym);background:var(--line)"':'')+'>'+m+'</button>'}).join("")+'</div><div class="add"><input id="wt" type="number" inputmode="decimal" placeholder="Weight kg" value="'+esc(d3.wt||"")+'"><input id="sl" type="number" inputmode="decimal" placeholder="Sleep hours" value="'+esc(d3.sl||"")+'"></div>';
+    h+=list(k3,"wo","Workout","Exercise, sets x reps x kg",false);
     h+='<h2>Notes</h2><textarea class="dn" id="dn" placeholder="Write anything about this day" aria-label="Notes">'+esc(d3.note)+'</textarea>';
     h+=list(k3,"rem","Reminders","Add a reminder",true,"Shown in Plan. No phone alert.");
     h+=list(k3,"todo","To-do","Add a task",false);
@@ -246,6 +316,17 @@ app.addEventListener("click",function(e){
     if(ds.l==="rem"){r.time=document.getElementById("tm-rem").value||"";d.rem.push(r);d.rem.sort(function(x,y){return (x.time||"99")<(y.time||"99")?-1:1})}
     else d[ds.l].push(r);
     save();focusId="in-"+ds.l;render();return}
+  if(ds.mood){var dm=D(ds.k,true);dm.mood=dm.mood===+ds.mood?0:+ds.mood;save();render();return}
+  if(a==="opt"){S.opt=S.opt||{};S.opt[ds.o]=!S.opt[ds.o];save();render();return}
+  if(a==="tg"){S.tgt=Math.max(1,Math.min(7,(S.tgt||4)+ +ds.n));save();render();return}
+  if(a==="ics"){exportIcs();return}
+  var LS={sdel:"sav",ldel:"led",stdel:"st",dldel:"dl"};
+  if(LS[a]){S[LS[a]].splice(+ds.i,1);save();render();return}
+  if(a==="sgoal"){var gn=tv("sn"),gg=num("sg");if(!gn||gg<=0)return;(S.sav=S.sav||[]).push({n:gn,g:gg,a:0});save();render();return}
+  if(a==="sadd"){var sv=num("sa-"+ds.i);if(!sv)return;S.sav[+ds.i].a+=sv;save();render();return}
+  if(a==="lin"||a==="lout"){var am=num("la");if(!am)return;(S.led=S.led||[]).push({d:tk,a:am,t:a==="lin"?1:-1,n:tv("ln")});save();render();return}
+  if(a==="smin"){var mn=num("sm");if(mn<=0)return;(S.st=S.st||[]).push({d:tk,m:mn,n:tv("sn2")});save();render();return}
+  if(a==="dladd"){var dn=tv("dn2"),dt=tv("dd");if(!dn||!dt)return;(S.dl=S.dl||[]).push({n:dn,d:dt});save();render();return}
   if(a==="backup"){panel=!panel;if(panel)ap=false;msg="";render();return}
   if(a==="acct"){ap=!ap;if(ap)panel=false;render();if(ap&&AU)sync();return}
   if(a==="syncnow"){setStatus("Syncing…");sync();return}
@@ -265,7 +346,7 @@ app.addEventListener("click",function(e){
     document.getElementById("msg").textContent="Copied. Paste it into Notes to keep it safe.";return}
   if(a==="restore"){try{var n=JSON.parse(document.getElementById("bk").value);
       if(!n||typeof n.gym!=="object"||typeof n.custom!=="object")throw 0;
-      S={name:String(n.name||"Custom habit"),gym:n.gym,custom:n.custom,days:(n.days&&typeof n.days==="object")?n.days:{}};save();msg="Restored."}catch(x){msg="That text isn’t a valid backup."}
+      S=Object.assign({},n,{name:String(n.name||"Custom habit"),gym:n.gym,custom:n.custom,days:(n.days&&typeof n.days==="object")?n.days:{}});save();msg="Restored."}catch(x){msg="That text isn’t a valid backup."}
     render();return}
   if(a==="prev"){if(view==="year")Y--;else{M--;if(M<0){M=11;Y--}}render()}
   else if(a==="next"){if(view==="year")Y++;else{M++;if(M>11){M=0;Y++}}render()}
@@ -273,6 +354,8 @@ app.addEventListener("click",function(e){
 app.addEventListener("input",function(e){
   var t=e.target;
   if(t.id==="nm"){S.name=t.value||"Custom habit";save()}
+  else if(t.id==="cur"){S.cur=t.value;save()}
+  else if(t.id==="wt"||t.id==="sl"){D(key(Y,M,Dd),true)[t.id]=t.value;save()}
   else if(t.id==="dn"){D(key(Y,M,Dd),true).note=t.value;save()}
 });
 app.addEventListener("keydown",function(e){
